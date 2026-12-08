@@ -144,7 +144,7 @@ li input.word-in{width:100%;padding:4px 12px;font-size:17px;border-radius:12px}
   .word{font-size:34px}
   .acts{width:100%;justify-content:flex-end;margin-left:0}
 }
-.todo-card{margin-bottom:20px}
+#card-list{margin-bottom:20px}
 #tfilter{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .tfb{font-family:"Jua","Gowun Dodum","Noto Sans KR",sans-serif;font-size:15px;padding:6px 14px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--sub);cursor:pointer;opacity:.75}
 .tfb.on{opacity:1;color:var(--ink);background:var(--chip)}
@@ -164,6 +164,12 @@ li .st3 button.stb.on.st-n{background:#e86a6a;border-color:#e86a6a;color:#fff}
 .pgb{font-family:"Jua","Gowun Dodum","Noto Sans KR",sans-serif;font-size:15px;padding:6px 16px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--accent);cursor:pointer}
 .pgb:disabled{opacity:.4;cursor:default}
 .pginfo{color:var(--sub);font-size:15px}
+.fold{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;display:inline-flex;gap:8px;align-items:center}
+.fold:focus-visible{outline:3px solid var(--chip);border-radius:8px}
+.chev{display:inline-block;width:1em;color:var(--accent)}
+.card.collapsed > :not(.bar){display:none}
+.card.collapsed .bar > :not(h2){display:none}
+.card.collapsed .bar{border-bottom:0;padding-bottom:0;margin-bottom:0}
 </style>
 </head>
 <body>
@@ -183,22 +189,22 @@ li .st3 button.stb.on.st-n{background:#e86a6a;border-color:#e86a6a;color:#fff}
     </div>
     <div class="card res" id="res"><p class="status">왼쪽에 단어를 입력하면 국어사전 링크가 나와요.</p></div>
   </div>
-  <div class="card todo-card">
+  <div class="card" id="card-list">
     <div class="bar">
-      <h2>📝 더 봐야 할 단어 <span id="tcnt"></span></h2>
-    </div>
-    <div id="tfilter"></div>
-    <ul id="tlist"></ul>
-    <div id="tpager"></div>
-  </div>
-  <div class="card">
-    <div class="bar">
-      <h2>📚 검색한 단어 <span id="cnt"></span></h2>
+      <h2><button class="fold" id="fold-card-list" type="button" aria-expanded="true"><span class="chev" id="chev-card-list">▾</span> 📚 검색한 단어</button> <span id="cnt"></span></h2>
       <input id="date" type="date" aria-label="날짜 선택">
       <label><input id="all" type="checkbox" checked> 전체 날짜 보기</label>
     </div>
     <ul id="list"></ul>
     <div id="lpager"></div>
+  </div>
+  <div class="card todo-card" id="card-todo">
+    <div class="bar">
+      <h2><button class="fold" id="fold-card-todo" type="button" aria-expanded="true"><span class="chev" id="chev-card-todo">▾</span> 📝 더 봐야 할 단어</button> <span id="tcnt"></span></h2>
+    </div>
+    <div id="tfilter"></div>
+    <ul id="tlist"></ul>
+    <div id="tpager"></div>
   </div>
   <div class="card star-card">
     <div class="bar"><h2>⭐ 중요한 단어 <span id="scnt"></span></h2></div>
@@ -496,6 +502,22 @@ $('q').addEventListener('input', e => show(e.target.value.trim()));
 $('q').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.isComposing) { const v = e.target.value.trim(); if (v) add(v); }
 });
+/* ---------- 카드 접기/펴기 ---------- */
+const FOLD_KEY = 'vocab_fold';
+let fold = {};
+try { fold = JSON.parse(lsGet(FOLD_KEY) || '{}') || {}; } catch (e) {}
+function setFold(id, on) {
+  const card = $(id), btn = $('fold-' + id);
+  if (on) card.classList.add('collapsed'); else card.classList.remove('collapsed');
+  $('chev-' + id).textContent = on ? '▸' : '▾';
+  btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+  btn.title = on ? '펼치기' : '접기';
+}
+['card-list', 'card-todo'].forEach(id => {
+  setFold(id, !!fold[id]);
+  $('fold-' + id).addEventListener('click', () => { fold[id] = !fold[id]; lsSet(FOLD_KEY, JSON.stringify(fold)); setFold(id, fold[id]); });
+});
+
 renderList(); renderSync();
 if (pw) sync();
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
