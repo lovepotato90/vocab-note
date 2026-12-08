@@ -144,6 +144,24 @@ li input.word-in{width:100%;padding:4px 12px;font-size:17px;border-radius:12px}
   .word{font-size:34px}
   .acts{width:100%;justify-content:flex-end;margin-left:0}
 }
+.review-card{margin-bottom:20px}
+#rall{accent-color:var(--accent)}
+button.btn{border:0;cursor:pointer;font-size:16px}
+.rintro{text-align:center;padding:12px 0}
+.rintro p{color:var(--sub);margin:0 0 14px}
+.rintro p.rdone{color:var(--ink);font-size:18px}
+.rprog{text-align:center;color:var(--sub);font-size:14px;margin-bottom:4px}
+.rword{font-family:"Jua","Gowun Dodum","Noto Sans KR",sans-serif;font-size:44px;line-height:1.25;text-align:center;color:var(--accent);margin:6px 0 18px;word-break:keep-all;overflow-wrap:anywhere}
+.rmeaning{background:var(--chip);border-radius:18px;padding:14px 18px;text-align:center;margin:0 auto 14px;max-width:520px}
+.rbtns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.rlinks{justify-content:center;margin-bottom:16px}
+.rlinks .btn{padding:8px 18px;font-size:14px}
+.rbtn{font-family:"Jua","Gowun Dodum","Noto Sans KR",sans-serif;font-size:17px;padding:12px 20px;border-radius:99px;background:var(--chip);color:var(--ink);border:2px solid var(--line);cursor:pointer}
+.rbtn.n{border-color:#e58b8b}
+.rbtn.m{border-color:#e8b75a}
+.rbtn.k{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.rclose{display:block;margin:16px auto 0;border:0;background:none;color:var(--sub);cursor:pointer;font-family:inherit;font-size:14px;text-decoration:underline}
+@media (max-width:520px){.rword{font-size:36px}.rbtn{flex:1 1 30%;padding:12px 8px}}
 </style>
 </head>
 <body>
@@ -162,6 +180,13 @@ li input.word-in{width:100%;padding:4px 12px;font-size:17px;border-radius:12px}
       <p class="hint">Enter를 누르면 아래 목록에 추가돼요.</p>
     </div>
     <div class="card res" id="res"><p class="status">왼쪽에 단어를 입력하면 국어사전 링크가 나와요.</p></div>
+  </div>
+  <div class="card review-card">
+    <div class="bar">
+      <h2>🧠 오늘의 복습 <span id="rcnt"></span></h2>
+      <label><input id="rall" type="checkbox"> 전체 단어</label>
+    </div>
+    <div id="rbody"></div>
   </div>
   <div class="card">
     <div class="bar">
@@ -193,7 +218,9 @@ function normalize(list) {
     if (typeof x === 'string') x = { w: x };
     if (!x || !(x.w || x.word)) return null;
     return { id: x.id || uid(), w: String(x.w || x.word), d: x.d || today(), done: !!x.done, star: !!x.star,
-             meaning: x.meaning || '', deleted: !!x.deleted, c: x.c || now - i, u: x.u || now };
+             meaning: x.meaning || '', deleted: !!x.deleted, c: x.c || now - i, u: x.u || now,
+             lv: Math.max(0, Math.min(9, parseInt(x.lv, 10) || 0)),
+             nx: /^\d{4}-\d{2}-\d{2}$/.test(x.nx) ? x.nx : '', rv: /^\d{4}-\d{2}-\d{2}$/.test(x.rv) ? x.rv : '' };
   }).filter(Boolean);
 }
 function merge(a, b) {
@@ -212,6 +239,7 @@ function commit(it) { if (it) it.u = Date.now(); persist(); renderList(); schedu
 /* ---------- 화면 ---------- */
 function renderList() {
   renderStars();
+  if (!ractive) renderReview();
   const all = $('all').checked, ul = $('list'); ul.textContent = '';
   const rows = all ? live().sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0) : live().filter(x => x.d === sel);
   $('cnt').textContent = rows.length ? '(' + rows.length + ')' : '';
@@ -315,7 +343,7 @@ function add(w) {
   const ex = live().find(x => x.w === w && x.d === sel);
   if (ex) { ex.c = Date.now(); commit(ex); return; }
   const now = Date.now();
-  items.unshift({ id: uid(), w: w, d: sel, done: false, star: false, meaning: '', deleted: false, c: now, u: now });
+  items.unshift({ id: uid(), w: w, d: sel, done: false, star: false, meaning: '', deleted: false, c: now, u: now, lv: 0, nx: '', rv: '' });
   commit();
 }
 
@@ -330,6 +358,83 @@ function show(w) {
   const row = document.createElement('div'); row.className = 'btns'; row.append(a, b);
   r.append(h, row);
 }
+
+/* ---------- 복습 ---------- */
+const INTERVALS = [1, 3, 7, 14, 30, 60];
+let rq = [], ri = 0, rrev = false, ractive = false, rstats = { k: 0, m: 0, n: 0 };
+const addDays = n => { const t = new Date(); t.setDate(t.getDate() + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+// 체크 안 한 단어는 전부 + 체크한 단어 중 복습일이 된 것. 오늘 이미 복습한 단어는 뺀다.
+function dueList(all) {
+  const t = today();
+  return live().filter(it => all || ((!it.done || (it.nx && it.nx <= t)) && !(it.rv === t && it.nx > t)));
+}
+function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+function startReview() {
+  rq = shuffle(dueList($('rall').checked)).sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0));
+  ri = 0; rrev = false; rstats = { k: 0, m: 0, n: 0 }; ractive = rq.length > 0;
+  renderReview();
+}
+function stopReview() { ractive = false; renderReview(); }
+
+function rate(kind) {
+  const it = latest(rq[ri]), t = today(), lv = it.lv || 0;
+  if (kind === 'k') {
+    it.nx = addDays(INTERVALS[Math.min(lv, INTERVALS.length - 1)]);
+    it.lv = Math.min(lv + 1, 6);
+    if (it.lv >= 4) it.done = true;           // 네 번 연속 '알아요'면 외운 단어로 체크
+    rstats.k++;
+  } else if (kind === 'm') {
+    it.lv = Math.max(lv - 1, 0); it.nx = addDays(1); rstats.m++;
+  } else {
+    it.lv = 0; it.nx = addDays(1); it.done = false; rstats.n++;
+    rq.push(it);                               // 몰라요는 이번 복습 끝에 한 번 더
+  }
+  it.rv = t;
+  commit(it);
+  ri++; rrev = false; renderReview();
+}
+
+function renderReview() {
+  const body = $('rbody'); body.textContent = '';
+  const all = $('rall').checked, n = dueList(all).length;
+  $('rcnt').textContent = n ? '(' + n + ')' : '';
+  if (!ractive) {
+    const box = mk('div', 'rintro');
+    box.append(mk('p', '', n ? n + '개의 단어를 복습할 차례예요.' : (all ? '아직 단어가 없어요.' : '오늘 복습할 단어가 없어요 🎉')));
+    if (n) { const b = mk('button', 'btn', '복습 시작'); b.type = 'button'; b.onclick = startReview; box.append(b); }
+    body.append(box); return;
+  }
+  while (ri < rq.length && latest(rq[ri]).deleted) ri++;
+  if (ri >= rq.length) {
+    const box = mk('div', 'rintro');
+    box.append(mk('p', 'rdone', '수고했어요! 😄 알아요 ' + rstats.k + ' · 헷갈려요 ' + rstats.m + ' · 몰라요 ' + rstats.n));
+    const b = mk('button', 'btn', '닫기'); b.type = 'button'; b.onclick = stopReview; box.append(b);
+    body.append(box); return;
+  }
+  const it = latest(rq[ri]);
+  body.append(mk('div', 'rprog', (ri + 1) + ' / ' + rq.length + (it.star ? ' · ⭐ 중요' : '')));
+  body.append(mk('div', 'rword', it.w));
+  if (!rrev) {
+    const wrap = mk('div', 'rbtns'); const b = mk('button', 'btn', '뜻 확인하기'); b.type = 'button';
+    b.onclick = () => { rrev = true; renderReview(); }; wrap.append(b); body.append(wrap);
+  } else {
+    body.append(mk('div', 'rmeaning', it.meaning || '적어 둔 뜻이 없어요. 사전에서 확인하고 단어 목록에 뜻을 적어 두세요.'));
+    const links = mk('div', 'btns rlinks');
+    [['btn', '네이버 국어사전 ↗', naver(it.w)], ['btn alt', '다음 국어사전 ↗', daum(it.w)]].forEach(x => {
+      const a = mk('a', x[0], x[1]); a.href = x[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(a);
+    });
+    body.append(links);
+    const rb = mk('div', 'rbtns');
+    [['n', '😢 몰라요'], ['m', '🤔 헷갈려요'], ['k', '😄 알아요']].forEach(x => {
+      const b = mk('button', 'rbtn ' + x[0], x[1]); b.type = 'button'; b.onclick = () => rate(x[0]); rb.append(b);
+    });
+    body.append(rb);
+  }
+  const x = mk('button', 'rclose', '그만하기'); x.type = 'button'; x.onclick = stopReview; body.append(x);
+}
+$('rall').addEventListener('change', stopReview);
 
 /* ---------- 기기 간 동기화 ---------- */
 const SYNC_URL = '/api/sync';
