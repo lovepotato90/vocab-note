@@ -158,6 +158,12 @@ li .st3 button.stb.on.st-k{background:var(--accent);border-color:var(--accent);c
 li .st3 button.stb.on.st-m{background:#f5b942;border-color:#f5b942;color:#3b2a00}
 li .st3 button.stb.on.st-n{background:#e86a6a;border-color:#e86a6a;color:#fff}
 @media (max-width:520px){.wm{min-width:120px}}
+#tpager,#lpager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:12px}
+#tpager:empty,#lpager:empty{display:none}
+.wm .st3{margin-bottom:4px}
+.pgb{font-family:"Jua","Gowun Dodum","Noto Sans KR",sans-serif;font-size:15px;padding:6px 16px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--accent);cursor:pointer}
+.pgb:disabled{opacity:.4;cursor:default}
+.pginfo{color:var(--sub);font-size:15px}
 </style>
 </head>
 <body>
@@ -183,6 +189,7 @@ li .st3 button.stb.on.st-n{background:#e86a6a;border-color:#e86a6a;color:#fff}
     </div>
     <div id="tfilter"></div>
     <ul id="tlist"></ul>
+    <div id="tpager"></div>
   </div>
   <div class="card">
     <div class="bar">
@@ -191,6 +198,7 @@ li .st3 button.stb.on.st-n{background:#e86a6a;border-color:#e86a6a;color:#fff}
       <label><input id="all" type="checkbox" checked> 전체 날짜 보기</label>
     </div>
     <ul id="list"></ul>
+    <div id="lpager"></div>
   </div>
   <div class="card star-card">
     <div class="bar"><h2>⭐ 중요한 단어 <span id="scnt"></span></h2></div>
@@ -235,7 +243,18 @@ function commit(it) { if (it) it.u = Date.now(); persist(); renderList(); schedu
 const TF_KEY = 'vocab_tf';
 let tf = { m: true, n: true, e: true };   // m=△ n=✕ e=표시 없음
 try { const v = JSON.parse(lsGet(TF_KEY) || 'null'); if (v) tf = { m: v.m !== false, n: v.n !== false, e: v.e !== false }; } catch (e) {}
+const T_PER = 10; let tpage = 0;   // 더 봐야 할 단어: 10개씩 페이지
+const L_PER = 10; let lpage = 0;   // 검색한 단어: 10개씩 페이지
 const kindOf = x => x.st === 'm' ? 'm' : x.st === 'n' ? 'n' : 'e';
+
+// 페이지 버튼 (‹ 이전 | 1 / 3 | 다음 ›)
+function drawPager(pg, page, pages, go) {
+  pg.textContent = '';
+  if (pages <= 1) return;
+  const mkBtn = (t, off, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pgb'; b.textContent = t; b.disabled = off; b.onclick = fn; return b; };
+  const info = document.createElement('span'); info.className = 'pginfo'; info.textContent = (page + 1) + ' / ' + pages;
+  pg.append(mkBtn('‹ 이전', page === 0, () => go(page - 1)), info, mkBtn('다음 ›', page >= pages - 1, () => go(page + 1)));
+}
 
 function renderList() {
   renderStars();
@@ -243,9 +262,12 @@ function renderList() {
   const all = $('all').checked, ul = $('list'); ul.textContent = '';
   const rows = all ? live().sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0) : live().filter(x => x.d === sel);
   $('cnt').textContent = rows.length ? '(' + rows.length + ')' : '';
+  const pages = Math.max(1, Math.ceil(rows.length / L_PER));
+  if (lpage >= pages) lpage = pages - 1;
+  drawPager($('lpager'), lpage, pages, p => { lpage = p; renderList(); });
   if (!rows.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = all ? '아직 검색한 단어가 없어요.' : '이 날짜에 검색한 단어가 없어요.'; ul.appendChild(p); return; }
   let last = '';
-  rows.forEach(it => {
+  rows.slice(lpage * L_PER, lpage * L_PER + L_PER).forEach(it => {
     if (all && it.d !== last) { last = it.d; const h = document.createElement('div'); h.className = 'dh'; const n = rows.filter(x => x.d === it.d).length; const wd = new Date(it.d + 'T00:00:00').toLocaleDateString('ko-KR', { weekday: 'short' }); h.textContent = it.d + ' (' + wd + ') · ' + n + '개'; ul.appendChild(h); }
     ul.appendChild(rowEl(it, false));
   });
@@ -276,11 +298,11 @@ function rowEl(it, showDate) {
     li.onclick = () => window.open(naver(it.w), '_blank', 'noopener');
     const st = document.createElement('button'); st.className = 'star' + (it.star ? ' on' : ''); st.textContent = it.star ? '★' : '☆'; st.title = '중요한 단어로 표시';
     st.onclick = e => { e.stopPropagation(); it.star = !it.star; commit(it); };
-    const wm = document.createElement('span'); wm.className = 'wm'; wm.append(s, meaningEl(it));
+    const wm = document.createElement('span'); wm.className = 'wm'; wm.append(c, s, meaningEl(it));
     const ed = editBtn(it, s);
     const acts = document.createElement('span'); acts.className = 'acts'; acts.append(a, g, st, ed, m, d);
     if (showDate) { const dt = document.createElement('span'); dt.className = 'dt'; dt.textContent = it.d; acts.prepend(dt); }
-    li.append(c, wm, acts);
+    li.append(wm, acts);
     return li;
 }
 
@@ -293,19 +315,23 @@ function renderTodo() {
   [['n', '✕ 몰라요'], ['m', '△ 헷갈려요'], ['e', '표시 없음']].forEach(f => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tfb tf-' + f[0] + (tf[f[0]] ? ' on' : '');
     b.textContent = f[1] + ' ' + cnt[f[0]];
-    b.onclick = () => { tf[f[0]] = !tf[f[0]]; lsSet(TF_KEY, JSON.stringify(tf)); renderTodo(); };
+    b.onclick = () => { tf[f[0]] = !tf[f[0]]; lsSet(TF_KEY, JSON.stringify(tf)); tpage = 0; renderTodo(); };
     bar.appendChild(b);
   });
   const ord = x => x.st === 'n' ? 0 : x.st === 'm' ? 1 : 2;
   const rows = rest.filter(x => tf[kindOf(x)]).sort((a, b) => ord(a) - ord(b));
   $('tcnt').textContent = rows.length ? '(' + rows.length + ')' : '';
   const ul = $('tlist'); ul.textContent = '';
+  const pg = $('tpager'); pg.textContent = '';
+  const pages = Math.max(1, Math.ceil(rows.length / T_PER));
+  if (tpage >= pages) tpage = pages - 1;
   if (!rows.length) {
     const p = document.createElement('p'); p.className = 'empty';
     p.textContent = rest.length ? '선택한 표시의 단어가 없어요.' : (live().length ? '모든 단어를 외웠어요! 🎉' : '아직 검색한 단어가 없어요.');
     ul.appendChild(p); return;
   }
-  rows.forEach(it => ul.appendChild(rowEl(it, true)));
+  rows.slice(tpage * T_PER, tpage * T_PER + T_PER).forEach(it => ul.appendChild(rowEl(it, true)));
+  drawPager(pg, tpage, pages, p => { tpage = p; renderTodo(); });
 }
 
 const ST = [['k', '✓', '외웠어요'], ['m', '△', '헷갈려요'], ['n', '✕', '몰라요']];
@@ -382,6 +408,7 @@ function renderStars() {
 
 function add(w) {
   if (!w) return;
+  lpage = 0;
   const ex = live().find(x => x.w === w && x.d === sel);
   if (ex) { ex.c = Date.now(); commit(ex); return; }
   const now = Date.now();
@@ -463,8 +490,8 @@ setInterval(() => { if (!document.hidden) sync(); }, 30000);
 
 /* ---------- 입력 ---------- */
 $('date').value = sel;
-$('date').addEventListener('change', e => { sel = e.target.value || today(); $('all').checked = false; renderList(); });
-$('all').addEventListener('change', renderList);
+$('date').addEventListener('change', e => { sel = e.target.value || today(); $('all').checked = false; lpage = 0; renderList(); });
+$('all').addEventListener('change', () => { lpage = 0; renderList(); });
 $('q').addEventListener('input', e => show(e.target.value.trim()));
 $('q').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.isComposing) { const v = e.target.value.trim(); if (v) add(v); }
