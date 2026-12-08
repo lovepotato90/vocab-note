@@ -162,6 +162,13 @@ button.btn{border:0;cursor:pointer;font-size:16px}
 .rbtn.k{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
 .rclose{display:block;margin:16px auto 0;border:0;background:none;color:var(--sub);cursor:pointer;font-family:inherit;font-size:14px;text-decoration:underline}
 @media (max-width:520px){.rword{font-size:36px}.rbtn{flex:1 1 30%;padding:12px 8px}}
+.st3{display:flex;gap:4px;flex:none}
+li .st3 button.stb{width:28px;height:28px;padding:0;display:grid;place-content:center;font-size:14px;line-height:1;font-family:inherit;border:2px solid var(--line);background:var(--card);color:var(--sub);border-radius:50%;cursor:pointer}
+li .st3 button.stb:hover{background:var(--chip)}
+li .st3 button.stb.on.st-k{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+li .st3 button.stb.on.st-m{background:#f5b942;border-color:#f5b942;color:#3b2a00}
+li .st3 button.stb.on.st-n{background:#e86a6a;border-color:#e86a6a;color:#fff}
+@media (max-width:520px){.wm{min-width:120px}}
 </style>
 </head>
 <body>
@@ -220,7 +227,8 @@ function normalize(list) {
     return { id: x.id || uid(), w: String(x.w || x.word), d: x.d || today(), done: !!x.done, star: !!x.star,
              meaning: x.meaning || '', deleted: !!x.deleted, c: x.c || now - i, u: x.u || now,
              lv: Math.max(0, Math.min(9, parseInt(x.lv, 10) || 0)),
-             nx: /^\d{4}-\d{2}-\d{2}$/.test(x.nx) ? x.nx : '', rv: /^\d{4}-\d{2}-\d{2}$/.test(x.rv) ? x.rv : '' };
+             nx: /^\d{4}-\d{2}-\d{2}$/.test(x.nx) ? x.nx : '', rv: /^\d{4}-\d{2}-\d{2}$/.test(x.rv) ? x.rv : '',
+             st: ['k', 'm', 'n'].indexOf(x.st) >= 0 ? x.st : (x.done ? 'k' : '') };
   }).filter(Boolean);
 }
 function merge(a, b) {
@@ -250,9 +258,7 @@ function renderList() {
     const li = document.createElement('li');
     const s = document.createElement('span'); s.className = 'w'; s.textContent = it.w;
     if (it.done) li.classList.add('done');
-    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!it.done; c.title = '외웠어요';
-    c.onclick = e => e.stopPropagation();
-    c.onchange = () => { it.done = c.checked; commit(it); };
+    const c = stGroup(it);
     const a = document.createElement('span'); a.className = 'go'; a.textContent = '네이버 ↗';
     const g = document.createElement('span'); g.className = 'go'; g.textContent = '다음 ↗';
     g.onclick = e => { e.stopPropagation(); window.open(daum(it.w), '_blank', 'noopener'); };
@@ -277,6 +283,19 @@ function renderList() {
     const acts = document.createElement('span'); acts.className = 'acts'; acts.append(a, g, st, ed, m, d);
     li.append(c, wm, acts); ul.appendChild(li);
   });
+}
+
+const ST = [['k', '✓', '외웠어요'], ['m', '△', '헷갈려요'], ['n', '✕', '몰라요']];
+function setSt(it, v) { const t = latest(it); t.st = (t.st === v) ? '' : v; t.done = t.st === 'k'; commit(t); }
+function stGroup(it) {
+  const g = document.createElement('span'); g.className = 'st3';
+  ST.forEach(x => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = x[1]; b.title = x[2];
+    b.className = 'stb st-' + x[0] + (it.st === x[0] ? ' on' : '');
+    b.onclick = e => { e.stopPropagation(); setSt(it, x[0]); };
+    g.appendChild(b);
+  });
+  return g;
 }
 
 function editBtn(it, s) {
@@ -343,7 +362,7 @@ function add(w) {
   const ex = live().find(x => x.w === w && x.d === sel);
   if (ex) { ex.c = Date.now(); commit(ex); return; }
   const now = Date.now();
-  items.unshift({ id: uid(), w: w, d: sel, done: false, star: false, meaning: '', deleted: false, c: now, u: now, lv: 0, nx: '', rv: '' });
+  items.unshift({ id: uid(), w: w, d: sel, done: false, star: false, meaning: '', deleted: false, c: now, u: now, lv: 0, nx: '', rv: '', st: '' });
   commit();
 }
 
@@ -383,12 +402,13 @@ function rate(kind) {
   if (kind === 'k') {
     it.nx = addDays(INTERVALS[Math.min(lv, INTERVALS.length - 1)]);
     it.lv = Math.min(lv + 1, 6);
-    if (it.lv >= 4) it.done = true;           // 네 번 연속 '알아요'면 외운 단어로 체크
+    if (it.lv >= 4) { it.done = true; it.st = 'k'; }   // 네 번 연속 '알아요'면 외운 단어(✓)
+    else if (it.st === 'n') it.st = 'm';               // ✕였다가 알아요를 누르면 △로
     rstats.k++;
   } else if (kind === 'm') {
-    it.lv = Math.max(lv - 1, 0); it.nx = addDays(1); rstats.m++;
+    it.lv = Math.max(lv - 1, 0); it.nx = addDays(1); it.st = 'm'; it.done = false; rstats.m++;
   } else {
-    it.lv = 0; it.nx = addDays(1); it.done = false; rstats.n++;
+    it.lv = 0; it.nx = addDays(1); it.done = false; it.st = 'n'; rstats.n++;
     rq.push(it);                               // 몰라요는 이번 복습 끝에 한 번 더
   }
   it.rv = t;

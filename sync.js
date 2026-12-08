@@ -30,6 +30,7 @@ function clean(it) {
     lv: Math.max(0, Math.min(9, parseInt(it.lv, 10) || 0)),
     nx: /^\d{4}-\d{2}-\d{2}$/.test(it.nx) ? it.nx : '',
     rv: /^\d{4}-\d{2}-\d{2}$/.test(it.rv) ? it.rv : '',
+    st: ['k', 'm', 'n'].includes(it.st) ? it.st : (it.done ? 'k' : ''),
     deleted: !!it.deleted,
     c: num(it.c, now),
     u: num(it.u, now)
